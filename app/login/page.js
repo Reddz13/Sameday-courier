@@ -3,19 +3,20 @@ import { useState } from "react";
 import { supabase } from "../../lib/supabase";
 
 export default function LoginPage() {
-  const [method, setMethod] = useState("email"); // 'email' or 'phone'
+  const [method, setMethod] = useState("email");
   const [contact, setContact] = useState("");
   const [otpCode, setOtpCode] = useState("");
-  const [step, setStep] = useState("send"); // 'send' or 'verify'
+  const [step, setStep] = useState("send");
   const [loading, setLoading] = useState(false);
 
   async function handleSendCode(e) {
     e.preventDefault();
     setLoading(true);
+    const cleanContact = contact.trim();
     const { error } =
       method === "email"
-        ? await supabase.auth.signInWithOtp({ email: contact })
-        : await supabase.auth.signInWithOtp({ phone: contact });
+        ? await supabase.auth.signInWithOtp({ email: cleanContact })
+        : await supabase.auth.signInWithOtp({ phone: cleanContact });
 
     setLoading(false);
     if (error) {
@@ -28,16 +29,44 @@ export default function LoginPage() {
   async function handleVerifyCode(e) {
     e.preventDefault();
     setLoading(true);
-    const { error } =
-      method === "email"
-        ? await supabase.auth.verifyOtp({ email: contact, token: otpCode, type: "email" })
-        : await supabase.auth.verifyOtp({ phone: contact, token: otpCode, type: "sms" });
+    const cleanContact = contact.trim();
+    const cleanToken = otpCode.trim();
 
-    setLoading(false);
-    if (error) {
-      alert("Invalid code: " + error.message);
+    if (method === "email") {
+      // Try 'email' first; if it's a brand-new signup, fall back to 'signup'
+      let { error } = await supabase.auth.verifyOtp({
+        email: cleanContact,
+        token: cleanToken,
+        type: "email",
+      });
+
+      if (error) {
+        const retry = await supabase.auth.verifyOtp({
+          email: cleanContact,
+          token: cleanToken,
+          type: "signup",
+        });
+        error = retry.error;
+      }
+
+      setLoading(false);
+      if (error) {
+        alert("Invalid code: " + error.message);
+      } else {
+        window.location.href = "/";
+      }
     } else {
-      window.location.href = "/driver";
+      const { error } = await supabase.auth.verifyOtp({
+        phone: cleanContact,
+        token: cleanToken,
+        type: "sms",
+      });
+      setLoading(false);
+      if (error) {
+        alert("Invalid code: " + error.message);
+      } else {
+        window.location.href = "/";
+      }
     }
   }
 
@@ -66,7 +95,7 @@ export default function LoginPage() {
         Sign In / <span style={{ color: "#f97316" }}>Create Account</span>
       </h1>
       <p style={{ color: "#a3a3a3", fontSize: "14px", margin: "0 0 18px 0" }}>
-        We will send a 6-digit verification code to log you in securely.
+        We will send a verification code to log you in securely.
       </p>
 
       <div style={cardStyle}>
@@ -130,7 +159,7 @@ export default function LoginPage() {
                 fontWeight: "800",
               }}
             >
-              {loading ? "Sending Code..." : "Send 6-Digit Login Code"}
+              {loading ? "Sending Code..." : "Send Login Code"}
             </button>
           </form>
         ) : (
@@ -139,11 +168,10 @@ export default function LoginPage() {
               ✓ Code sent to <strong>{contact}</strong>
             </div>
             <label style={{ fontSize: "13px", fontWeight: "600", color: "#d4d4d4" }}>
-              Enter 6-Digit Verification Code
+              Enter Verification Code from Email
             </label>
             <input
               required
-              maxLength={6}
               placeholder="123456"
               value={otpCode}
               onChange={(e) => setOtpCode(e.target.value)}
@@ -171,3 +199,4 @@ export default function LoginPage() {
     </div>
   );
 }
+
