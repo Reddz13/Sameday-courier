@@ -1,4 +1,5 @@
-"use client";
+
+            "use client";
 import { useState } from "react";
 import { supabase } from "../../lib/supabase";
 
@@ -33,7 +34,6 @@ export default function LoginPage() {
     const cleanToken = otpCode.trim();
 
     if (method === "email") {
-      // Try 'email' first; if it's a brand-new signup, fall back to 'signup'
       let { error } = await supabase.auth.verifyOtp({
         email: cleanContact,
         token: cleanToken,
@@ -168,14 +168,14 @@ export default function LoginPage() {
               ✓ Code sent to <strong>{contact}</strong>
             </div>
             <label style={{ fontSize: "13px", fontWeight: "600", color: "#d4d4d4" }}>
-              Enter Verification Code from Email
+              Enter 8-Digit Verification Code
             </label>
             <input
               required
-              placeholder="123456"
+              placeholder="12345678"
               value={otpCode}
               onChange={(e) => setOtpCode(e.target.value)}
-              style={{ ...inputStyle, textAlign: "center", fontSize: "22px", letterSpacing: "6px" }}
+              style={{ ...inputStyle, textAlign: "center", fontSize: "22px", letterSpacing: "4px" }}
             />
             <button
               disabled={loading}
@@ -199,4 +199,5 @@ export default function LoginPage() {
     </div>
   );
 }
+
 
