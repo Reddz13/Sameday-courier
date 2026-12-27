@@ -28,16 +28,15 @@ export default function RootLayout({ children }) {
           <a href="/" style={{ color: "#ffffff", textDecoration: "none", fontWeight: "800", fontSize: "18px" }}>
             SwiftHaul<span style={{ color: "#f97316" }}>.ie</span>
           </a>
-          <nav style={{ display: "flex", gap: "12px", fontSize: "13px", alignItems: "center" }}>
+          <nav style={{ display: "flex", gap: "14px", fontSize: "13px", alignItems: "center" }}>
             <a href="/" style={{ color: "#e5e5e5", textDecoration: "none", fontWeight: "600" }}>Book</a>
             <a href="/driver" style={{ color: "#f97316", textDecoration: "none", fontWeight: "700" }}>Driver</a>
-            <a href="/admin" style={{ color: "#fb923c", textDecoration: "none", fontWeight: "700" }}>Admin</a>
             <a
               href="/login"
               style={{
                 backgroundColor: "#f97316",
                 color: "#000000",
-                padding: "5px 10px",
+                padding: "6px 12px",
                 borderRadius: "6px",
                 textDecoration: "none",
                 fontWeight: "800",
