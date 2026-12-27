@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 
 const ROUTES = {
@@ -12,12 +12,78 @@ const ROUTES = {
 };
 
 export default function CustomerBooking() {
-  const [selectedRoute, setSelectedRoute] = useState("Dundalk -> Dublin (85 km)");
-  const [name, setName] = useState("");
+  const [user, setUser] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+
+  // Customer registration state
+  const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
+  const [avatarFile, setAvatarFile] = useState(null);
+  const [submittingProfile, setSubmittingProfile] = useState(false);
+
+  // Booking state
+  const [selectedRoute, setSelectedRoute] = useState("Dundalk -> Dublin (85 km)");
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
   const [bookedOrder, setBookedOrder] = useState(null);
+
+  async function loadUserAndProfile() {
+    const { data: authData } = await supabase.auth.getUser();
+    if (!authData?.user) {
+      setCheckingAuth(false);
+      return;
+    }
+    setUser(authData.user);
+
+    const { data: prof } = await supabase
+      .from("users_profile")
+      .select("*")
+      .eq("id", authData.user.id)
+      .single();
+
+    if (prof) setProfile(prof);
+    setCheckingAuth(false);
+  }
+
+  useEffect(() => {
+    loadUserAndProfile();
+  }, []);
+
+  async function handleCustomerRegister(e) {
+    e.preventDefault();
+    setSubmittingProfile(true);
+    try {
+      let avatarUrl = "";
+      if (avatarFile) {
+        const ext = avatarFile.name.split(".").pop();
+        const path = `customers/${user.id}-${Date.now()}.${ext}`;
+        const { error: upErr } = await supabase.storage.from("driver-docs").upload(path, avatarFile);
+        if (upErr) throw upErr;
+        avatarUrl = supabase.storage.from("driver-docs").getPublicUrl(path).data.publicUrl;
+      }
+
+      const { data, error } = await supabase
+        .from("users_profile")
+        .upsert({
+          id: user.id,
+          email_or_phone: user.email || user.phone,
+          full_name: fullName,
+          role: "customer",
+          avatar_url: avatarUrl,
+          vehicle_type: phone, // Storing customer contact phone
+          approval_status: "pending",
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+      setProfile(data);
+    } catch (err) {
+      alert("Registration error: " + err.message);
+    }
+    setSubmittingProfile(false);
+  }
 
   const route = ROUTES[selectedRoute];
   const priceEur = (20 + route.km * 1.15).toFixed(2);
@@ -35,8 +101,8 @@ export default function CustomerBooking() {
       .from("orders")
       .insert([
         {
-          customer_name: name,
-          customer_phone: phone,
+          customer_name: profile.full_name,
+          customer_phone: profile.vehicle_type || profile.email_or_phone,
           pickup_city: route.pickup,
           dropoff_city: route.dropoff,
           distance_km: route.km,
@@ -56,12 +122,7 @@ export default function CustomerBooking() {
     }
   }
 
-  const cardStyle = {
-    backgroundColor: "#141414",
-    borderRadius: "12px",
-    padding: "20px",
-    border: "1px solid #262626",
-  };
+  const cardStyle = { backgroundColor: "#141414", borderRadius: "12px", padding: "20px", border: "1px solid #262626" };
   const inputStyle = {
     width: "100%",
     padding: "12px",
@@ -75,48 +136,99 @@ export default function CustomerBooking() {
     boxSizing: "border-box",
   };
 
+  if (checkingAuth) return <p style={{ color: "#a3a3a3" }}>Checking account status...</p>;
+
+  // 1. Not Signed In
+  if (!user) {
+    return (
+      <div style={{ ...cardStyle, textAlign: "center" }}>
+        <h1 style={{ fontSize: "22px", margin: "0 0 8px 0", color: "#ffffff" }}>
+          Same-Day <span style={{ color: "#f97316" }}>Intercity Courier</span>
+        </h1>
+        <p style={{ color: "#a3a3a3", fontSize: "14px", marginBottom: "18px" }}>
+          Sign in with your email or phone verification code to register and book a same-day delivery.
+        </p>
+        <a
+          href="/login"
+          style={{
+            display: "inline-block",
+            padding: "12px 24px",
+            backgroundColor: "#f97316",
+            color: "#000000",
+            borderRadius: "8px",
+            fontWeight: "800",
+            textDecoration: "none",
+          }}
+        >
+          Sign In / Create Account
+        </a>
+      </div>
+    );
+  }
+
+  // 2. Signed In, Needs Customer Profile Registration
+  if (!profile) {
+    return (
+      <div>
+        <h1 style={{ fontSize: "22px", margin: "0 0 6px 0", color: "#ffffff" }}>
+          Customer <span style={{ color: "#f97316" }}>Verification</span>
+        </h1>
+        <p style={{ color: "#a3a3a3", fontSize: "14px", marginBottom: "16px" }}>
+          Complete your details below. Once approved by Admin, you can book same-day deliveries.
+        </p>
+        <form onSubmit={handleCustomerRegister} style={cardStyle}>
+          <label style={{ fontSize: "13px", fontWeight: "600", color: "#d4d4d4" }}>Full Name / Business Name</label>
+          <input required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="e.g. Liam Murphy" style={inputStyle} />
+
+          <label style={{ fontSize: "13px", fontWeight: "600", color: "#d4d4d4" }}>Contact Mobile Number</label>
+          <input required type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="e.g. 087 123 4567" style={inputStyle} />
+
+          <label style={{ fontSize: "13px", fontWeight: "600", color: "#f97316" }}>Profile Picture (Optional)</label>
+          <input type="file" accept="image/*" onChange={(e) => setAvatarFile(e.target.files[0])} style={inputStyle} />
+
+          <button
+            disabled={submittingProfile}
+            type="submit"
+            style={{ width: "100%", padding: "14px", backgroundColor: "#f97316", color: "#000", border: "none", borderRadius: "8px", fontWeight: "800" }}
+          >
+            {submittingProfile ? "Submitting..." : "Request Admin Approval"}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  // 3. Waiting for Admin Approval
+  if (profile.approval_status !== "approved") {
+    return (
+      <div style={{ ...cardStyle, textAlign: "center" }}>
+        <h2 style={{ margin: "0 0 8px 0", color: "#ffffff" }}>
+          Account Status: <span style={{ color: "#f97316", textTransform: "uppercase" }}>{profile.approval_status}</span>
+        </h2>
+        <p style={{ color: "#a3a3a3", fontSize: "14px" }}>
+          Your customer registration has been sent to Admin for verification. You can place same-day delivery orders as soon as you are approved.
+        </p>
+        <button
+          onClick={loadUserAndProfile}
+          style={{ marginTop: "14px", padding: "10px 18px", backgroundColor: "#262626", color: "#fff", border: "1px solid #f97316", borderRadius: "8px", fontWeight: "700" }}
+        >
+          Check Approval Status
+        </button>
+      </div>
+    );
+  }
+
+  // 4. Approved Customer Booking Screen
   if (bookedOrder) {
     return (
       <div style={cardStyle}>
-        <div
-          style={{
-            backgroundColor: "rgba(249, 115, 22, 0.15)",
-            border: "1px solid #f97316",
-            color: "#fb923c",
-            padding: "10px 14px",
-            borderRadius: "8px",
-            fontWeight: "700",
-            marginBottom: "16px",
-          }}
-        >
+        <div style={{ backgroundColor: "rgba(249, 115, 22, 0.15)", border: "1px solid #f97316", color: "#fb923c", padding: "10px 14px", borderRadius: "8px", fontWeight: "700", marginBottom: "16px" }}>
           ✓ Same-Day Dispatch Confirmed
         </div>
-        <h2 style={{ margin: "0 0 10px 0", color: "#ffffff" }}>
-          Order #{bookedOrder.id.slice(0, 6).toUpperCase()}
-        </h2>
-        <p style={{ color: "#d4d4d4", margin: "6px 0" }}>
-          <strong>Route:</strong> {bookedOrder.pickup_city} to {bookedOrder.dropoff_city}
-        </p>
-        <p style={{ color: "#d4d4d4", margin: "6px 0" }}>
-          <strong>Total Quote:</strong> <span style={{ color: "#f97316", fontWeight: "700" }}>€{bookedOrder.price_eur}</span>
-        </p>
-        <p style={{ color: "#a3a3a3", margin: "6px 0" }}>
-          <strong>Status:</strong> Searching for nearby long-distance driver...
-        </p>
-        <button
-          onClick={() => setBookedOrder(null)}
-          style={{
-            marginTop: "18px",
-            width: "100%",
-            padding: "12px",
-            backgroundColor: "#f97316",
-            color: "#000000",
-            border: "none",
-            borderRadius: "8px",
-            fontWeight: "800",
-            cursor: "pointer",
-          }}
-        >
+        <h2 style={{ margin: "0 0 10px 0", color: "#ffffff" }}>Order #{bookedOrder.id.slice(0, 6).toUpperCase()}</h2>
+        <p style={{ color: "#d4d4d4", margin: "6px 0" }}><strong>Route:</strong> {bookedOrder.pickup_city} to {bookedOrder.dropoff_city}</p>
+        <p style={{ color: "#d4d4d4", margin: "6px 0" }}><strong>Total Quote:</strong> <span style={{ color: "#f97316", fontWeight: "700" }}>€{bookedOrder.price_eur}</span></p>
+        <button onClick={() => setBookedOrder(null)} style={{ marginTop: "18px", width: "100%", padding: "12px", backgroundColor: "#f97316", color: "#000", border: "none", borderRadius: "8px", fontWeight: "800" }}>
           Book Another Delivery
         </button>
       </div>
@@ -126,107 +238,34 @@ export default function CustomerBooking() {
   return (
     <div>
       <h1 style={{ fontSize: "22px", margin: "0 0 6px 0", color: "#ffffff" }}>
-        Same-Day <span style={{ color: "#f97316" }}>Intercity Delivery</span>
+        Book <span style={{ color: "#f97316" }}>Same-Day Delivery</span>
       </h1>
       <p style={{ color: "#a3a3a3", fontSize: "14px", margin: "0 0 18px 0" }}>
-        Dedicated point-to-point courier dispatch across Ireland today.
+        Welcome back, <strong>{profile.full_name}</strong> ✓
       </p>
 
       <form onSubmit={handleBook} style={cardStyle}>
-        <label style={{ fontSize: "13px", fontWeight: "600", color: "#d4d4d4" }}>
-          Select Route Corridor
-        </label>
+        <label style={{ fontSize: "13px", fontWeight: "600", color: "#d4d4d4" }}>Select Route Corridor</label>
         <select value={selectedRoute} onChange={(e) => setSelectedRoute(e.target.value)} style={inputStyle}>
           {Object.keys(ROUTES).map((r) => (
-            <option key={r} value={r}>
-              {r}
-            </option>
+            <option key={r} value={r}>{r}</option>
           ))}
         </select>
 
-        <div
-          style={{
-            backgroundColor: "#0a0a0a",
-            border: "1px solid #262626",
-            padding: "14px",
-            borderRadius: "8px",
-            marginBottom: "16px",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-          }}
-        >
+        <div style={{ backgroundColor: "#0a0a0a", border: "1px solid #262626", padding: "14px", borderRadius: "8px", marginBottom: "16px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
             <div style={{ fontSize: "12px", color: "#a3a3a3" }}>Guaranteed Same-Day Price</div>
             <div style={{ fontSize: "26px", fontWeight: "800", color: "#f97316" }}>€{priceEur}</div>
           </div>
-          <div style={{ textAlign: "right" }}>
-            <span
-              style={{
-                fontSize: "12px",
-                fontWeight: "700",
-                padding: "5px 9px",
-                borderRadius: "6px",
-                backgroundColor: isEligible ? "rgba(249, 115, 22, 0.15)" : "#450a0a",
-                color: isEligible ? "#fb923c" : "#fca5a5",
-                border: isEligible ? "1px solid #f97316" : "1px solid #991b1b",
-              }}
-            >
-              {isEligible
-                ? `Est. Arrival ${arrival.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-                : "Past 8 PM Cutoff"}
-            </span>
-          </div>
+          <span style={{ fontSize: "12px", fontWeight: "700", padding: "5px 9px", borderRadius: "6px", backgroundColor: isEligible ? "rgba(249, 115, 22, 0.15)" : "#450a0a", color: isEligible ? "#fb923c" : "#fca5a5", border: isEligible ? "1px solid #f97316" : "1px solid #991b1b" }}>
+            {isEligible ? `Est. Arrival ${arrival.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Past 8 PM Cutoff"}
+          </span>
         </div>
 
-        <label style={{ fontSize: "13px", fontWeight: "600", color: "#d4d4d4" }}>Your Name / Business</label>
-        <input
-          required
-          placeholder="e.g. Liam Murphy"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          style={inputStyle}
-        />
+        <label style={{ fontSize: "13px", fontWeight: "600", color: "#d4d4d4" }}>Pickup Address & Parcel Details</label>
+        <textarea required rows={3} placeholder="Full pickup Eircode, dropoff Eircode, and item size..." value={notes} onChange={(e) => setNotes(e.target.value)} style={inputStyle} />
 
-        <label style={{ fontSize: "13px", fontWeight: "600", color: "#d4d4d4" }}>
-          Mobile Number (for Driver Updates)
-        </label>
-        <input
-          required
-          type="tel"
-          placeholder="e.g. 087 123 4567"
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          style={inputStyle}
-        />
-
-        <label style={{ fontSize: "13px", fontWeight: "600", color: "#d4d4d4" }}>
-          Pickup Address & Parcel Details
-        </label>
-        <textarea
-          required
-          rows={3}
-          placeholder="Full pickup Eircode, dropoff Eircode, and item size..."
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          style={inputStyle}
-        />
-
-        <button
-          disabled={loading || !isEligible}
-          type="submit"
-          style={{
-            width: "100%",
-            padding: "14px",
-            backgroundColor: isEligible ? "#f97316" : "#262626",
-            color: isEligible ? "#000000" : "#737373",
-            border: "none",
-            borderRadius: "8px",
-            fontSize: "16px",
-            fontWeight: "800",
-            cursor: isEligible ? "pointer" : "not-allowed",
-          }}
-        >
+        <button disabled={loading || !isEligible} type="submit" style={{ width: "100%", padding: "14px", backgroundColor: isEligible ? "#f97316" : "#262626", color: isEligible ? "#000" : "#737373", border: "none", borderRadius: "8px", fontSize: "16px", fontWeight: "800" }}>
           {loading ? "Dispatching..." : isEligible ? "Confirm Same-Day Booking" : "Same-Day Window Closed"}
         </button>
       </form>
