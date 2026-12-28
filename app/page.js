@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import LiveDeliveryMap from "../components/LiveDeliveryMap";
 
 const ROUTES = {
   "Dundalk -> Dublin (85 km)": { pickup: "Dundalk", dropoff: "Dublin", km: 85, mins: 65 },
@@ -42,13 +43,40 @@ export default function CustomerBooking() {
       .eq("id", authData.user.id)
       .single();
 
-    if (prof) setProfile(prof);
+    if (prof) {
+      setProfile(prof);
+      // Load any active order for this customer so they can watch the car live
+      const { data: activeOrd } = await supabase
+        .from("orders")
+        .select("*")
+        .eq("customer_name", prof.full_name)
+        .in("status", ["pending", "accepted", "in_transit"])
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .single();
+      if (activeOrd) setBookedOrder(activeOrd);
+    }
     setCheckingAuth(false);
   }
 
   useEffect(() => {
     loadUserAndProfile();
   }, []);
+
+  // Real-time listener so the Yellow & Red car moves live on customer's screen
+  useEffect(() => {
+    if (!bookedOrder?.id) return;
+    const channel = supabase
+      .channel(`track-order-${bookedOrder.id}`)
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "orders", filter: `id=eq.${bookedOrder.id}` },
+        (payload) => setBookedOrder(payload.new)
+      )
+      .subscribe();
+
+    return () => supabase.removeChannel(channel);
+  }, [bookedOrder?.id]);
 
   async function uploadDoc(file, folder) {
     const ext = file.name.split(".").pop();
@@ -155,18 +183,7 @@ export default function CustomerBooking() {
         <p style={{ color: "#a3a3a3", fontSize: "14px", marginBottom: "18px" }}>
           Sign in with your email or phone verification code to register and book a same-day delivery.
         </p>
-        <a
-          href="/login"
-          style={{
-            display: "inline-block",
-            padding: "12px 24px",
-            backgroundColor: "#f97316",
-            color: "#000000",
-            borderRadius: "8px",
-            fontWeight: "800",
-            textDecoration: "none",
-          }}
-        >
+        <a href="/login" style={{ display: "inline-block", padding: "12px 24px", backgroundColor: "#f97316", color: "#000", borderRadius: "8px", fontWeight: "800", textDecoration: "none" }}>
           Sign In / Create Account
         </a>
       </div>
@@ -199,11 +216,7 @@ export default function CustomerBooking() {
           <label style={{ fontSize: "13px", fontWeight: "600", color: "#f97316" }}>2. Photo ID / Driving Licence</label>
           <input required type="file" accept="image/*" onChange={(e) => setIdFile(e.target.files[0])} style={inputStyle} />
 
-          <button
-            disabled={submittingProfile}
-            type="submit"
-            style={{ width: "100%", padding: "14px", backgroundColor: "#f97316", color: "#000", border: "none", borderRadius: "8px", fontWeight: "800" }}
-          >
+          <button disabled={submittingProfile} type="submit" style={{ width: "100%", padding: "14px", backgroundColor: "#f97316", color: "#000", border: "none", borderRadius: "8px", fontWeight: "800" }}>
             {submittingProfile ? "Uploading Documents..." : "Request Admin Approval"}
           </button>
         </form>
@@ -220,27 +233,40 @@ export default function CustomerBooking() {
         <p style={{ color: "#a3a3a3", fontSize: "14px" }}>
           Your details, address, and ID document have been sent to Admin for verification.
         </p>
-        <button
-          onClick={loadUserAndProfile}
-          style={{ marginTop: "14px", padding: "10px 18px", backgroundColor: "#262626", color: "#fff", border: "1px solid #f97316", borderRadius: "8px", fontWeight: "700" }}
-        >
+        <button onClick={loadUserAndProfile} style={{ marginTop: "14px", padding: "10px 18px", backgroundColor: "#262626", color: "#fff", border: "1px solid #f97316", borderRadius: "8px", fontWeight: "700" }}>
           Check Approval Status
         </button>
       </div>
     );
   }
 
+  // LIVE TRACKING SCREEN WITH YELLOW & RED CAR ON MAP
   if (bookedOrder) {
     return (
       <div style={cardStyle}>
-        <div style={{ backgroundColor: "rgba(249, 115, 22, 0.15)", border: "1px solid #f97316", color: "#fb923c", padding: "10px 14px", borderRadius: "8px", fontWeight: "700", marginBottom: "16px" }}>
-          ✓ Same-Day Dispatch Confirmed
+        <div style={{ backgroundColor: "rgba(249, 115, 22, 0.15)", border: "1px solid #f97316", color: "#fb923c", padding: "10px 14px", borderRadius: "8px", fontWeight: "700", marginBottom: "14px" }}>
+          {bookedOrder.status === "pending" && "⏳ Waiting for Driver to Accept..."}
+          {bookedOrder.status === "accepted" && `🚗 Driver ${bookedOrder.driver_name} is on the way to pickup!`}
+          {bookedOrder.status === "in_transit" && `📦 Parcel picked up! ${bookedOrder.driver_name} is heading to ${bookedOrder.dropoff_city}!`}
+          {bookedOrder.status === "delivered" && "✅ Delivered!"}
         </div>
-        <h2 style={{ margin: "0 0 10px 0", color: "#ffffff" }}>Order #{bookedOrder.id.slice(0, 6).toUpperCase()}</h2>
-        <p style={{ color: "#d4d4d4", margin: "6px 0" }}><strong>Route:</strong> {bookedOrder.pickup_city} to {bookedOrder.dropoff_city}</p>
-        <p style={{ color: "#d4d4d4", margin: "6px 0" }}><strong>Total Quote:</strong> <span style={{ color: "#f97316", fontWeight: "700" }}>€{bookedOrder.price_eur}</span></p>
-        <button onClick={() => setBookedOrder(null)} style={{ marginTop: "18px", width: "100%", padding: "12px", backgroundColor: "#f97316", color: "#000", border: "none", borderRadius: "8px", fontWeight: "800" }}>
-          Book Another Delivery
+
+        <h2 style={{ margin: "0 0 8px 0", color: "#ffffff" }}>Order #{bookedOrder.id.slice(0, 6).toUpperCase()}</h2>
+        <p style={{ color: "#d4d4d4", margin: "4px 0", fontSize: "14px" }}>
+          <strong>Route:</strong> {bookedOrder.pickup_city} → {bookedOrder.dropoff_city} (<span style={{ color: "#f97316" }}>€{bookedOrder.price_eur}</span>)
+        </p>
+
+        {/* LIVE MAP SHOWING THE YELLOW & RED CAR MOVING */}
+        <LiveDeliveryMap
+          driverLat={bookedOrder.driver_lat}
+          driverLng={bookedOrder.driver_lng}
+          pickupCity={bookedOrder.pickup_city}
+          dropoffCity={bookedOrder.dropoff_city}
+          status={bookedOrder.status}
+        />
+
+        <button onClick={() => setBookedOrder(null)} style={{ marginTop: "10px", width: "100%", padding: "12px", backgroundColor: "#262626", color: "#fff", border: "1px solid #f97316", borderRadius: "8px", fontWeight: "700" }}>
+          + Book Another Delivery
         </button>
       </div>
     );
