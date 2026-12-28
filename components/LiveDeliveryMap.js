@@ -30,8 +30,8 @@ export default function LiveDeliveryMap({ driverLat, driverLng, pickupCity, drop
       const yellowRedCarIcon = L.divIcon({
         className: "custom-car-marker",
         html: `
-          <div style="width:42px;height:42px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.7));">
-            <svg width="38" height="38" viewBox="0 0 64 64" fill="none" xmlns="http://w3.org">
+          <div style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.8));">
+            <svg width="40" height="40" viewBox="0 0 64 64" fill="none" xmlns="http://w3.org">
               <rect x="6" y="26" width="52" height="19" rx="6" fill="#dc2626" stroke="#facc15" stroke-width="3.5"/>
               <path d="M17 26L23 13H41L47 26H17Z" fill="#facc15" stroke="#dc2626" stroke-width="2.5"/>
               <path d="M24 16H40L44 25H20L24 16Z" fill="#171717"/>
@@ -42,15 +42,15 @@ export default function LiveDeliveryMap({ driverLat, driverLng, pickupCity, drop
             </svg>
           </div>
         `,
-        iconSize: [42, 42],
-        iconAnchor: [21, 21],
+        iconSize: [44, 44],
+        iconAnchor: [22, 22],
       });
 
       if (!mapInstanceRef.current) {
         const map = L.map(mapContainerRef.current).setView([lat, lng], 14);
 
-        L.tileLayer("https://openstreetmap.org{z}/{x}/{y}.png", {
-          attribution: "&copy; OpenStreetMap",
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          attribution: "&copy; OpenStreetMap contributors",
           maxZoom: 19,
         }).addTo(map);
 
@@ -67,7 +67,7 @@ export default function LiveDeliveryMap({ driverLat, driverLng, pickupCity, drop
 
         setTimeout(() => {
           map.invalidateSize();
-        }, 250);
+        }, 300);
       } else {
         carMarkerRef.current.setLatLng([lat, lng]);
         mapInstanceRef.current.panTo([lat, lng]);
@@ -107,7 +107,7 @@ export default function LiveDeliveryMap({ driverLat, driverLng, pickupCity, drop
           height: "240px",
           borderRadius: "0 0 8px 8px",
           border: "1px solid #262626",
-          backgroundColor: "#1f2937",
+          backgroundColor: "#e5e7eb",
           zIndex: 1,
         }}
       />
