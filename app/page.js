@@ -16,13 +16,13 @@ export default function CustomerBooking() {
   const [profile, setProfile] = useState(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
 
-  // Customer registration state
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
+  const [homeAddress, setHomeAddress] = useState("");
   const [avatarFile, setAvatarFile] = useState(null);
+  const [idFile, setIdFile] = useState(null);
   const [submittingProfile, setSubmittingProfile] = useState(false);
 
-  // Booking state
   const [selectedRoute, setSelectedRoute] = useState("Dundalk -> Dublin (85 km)");
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
@@ -50,18 +50,24 @@ export default function CustomerBooking() {
     loadUserAndProfile();
   }, []);
 
+  async function uploadDoc(file, folder) {
+    const ext = file.name.split(".").pop();
+    const path = `${folder}/${user.id}-${Date.now()}.${ext}`;
+    const { error } = await supabase.storage.from("driver-docs").upload(path, file);
+    if (error) throw error;
+    return supabase.storage.from("driver-docs").getPublicUrl(path).data.publicUrl;
+  }
+
   async function handleCustomerRegister(e) {
     e.preventDefault();
+    if (!avatarFile || !idFile) {
+      alert("Please upload both a Profile Picture and a Photo ID / Driving Licence.");
+      return;
+    }
     setSubmittingProfile(true);
     try {
-      let avatarUrl = "";
-      if (avatarFile) {
-        const ext = avatarFile.name.split(".").pop();
-        const path = `customers/${user.id}-${Date.now()}.${ext}`;
-        const { error: upErr } = await supabase.storage.from("driver-docs").upload(path, avatarFile);
-        if (upErr) throw upErr;
-        avatarUrl = supabase.storage.from("driver-docs").getPublicUrl(path).data.publicUrl;
-      }
+      const avatarUrl = await uploadDoc(avatarFile, "customers-avatar");
+      const idUrl = await uploadDoc(idFile, "customers-id");
 
       const { data, error } = await supabase
         .from("users_profile")
@@ -71,7 +77,9 @@ export default function CustomerBooking() {
           full_name: fullName,
           role: "customer",
           avatar_url: avatarUrl,
-          vehicle_type: phone, // Storing customer contact phone
+          licence_url: idUrl,
+          home_address: homeAddress,
+          vehicle_type: phone,
           approval_status: "pending",
         })
         .select()
@@ -138,7 +146,6 @@ export default function CustomerBooking() {
 
   if (checkingAuth) return <p style={{ color: "#a3a3a3" }}>Checking account status...</p>;
 
-  // 1. Not Signed In
   if (!user) {
     return (
       <div style={{ ...cardStyle, textAlign: "center" }}>
@@ -166,7 +173,6 @@ export default function CustomerBooking() {
     );
   }
 
-  // 2. Signed In, Needs Customer Profile Registration
   if (!profile) {
     return (
       <div>
@@ -174,7 +180,8 @@ export default function CustomerBooking() {
           Customer <span style={{ color: "#f97316" }}>Verification</span>
         </h1>
         <p style={{ color: "#a3a3a3", fontSize: "14px", marginBottom: "16px" }}>
-          Complete your details below. Once approved by Admin, you can book same-day deliveries.
+          Complete your details and ID below. Want to deliver parcels instead?{" "}
+          <a href="/driver" style={{ color: "#f97316", fontWeight: "700" }}>Apply as a Driver here →</a>
         </p>
         <form onSubmit={handleCustomerRegister} style={cardStyle}>
           <label style={{ fontSize: "13px", fontWeight: "600", color: "#d4d4d4" }}>Full Name / Business Name</label>
@@ -183,22 +190,27 @@ export default function CustomerBooking() {
           <label style={{ fontSize: "13px", fontWeight: "600", color: "#d4d4d4" }}>Contact Mobile Number</label>
           <input required type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="e.g. 087 123 4567" style={inputStyle} />
 
-          <label style={{ fontSize: "13px", fontWeight: "600", color: "#f97316" }}>Profile Picture (Optional)</label>
-          <input type="file" accept="image/*" onChange={(e) => setAvatarFile(e.target.files[0])} style={inputStyle} />
+          <label style={{ fontSize: "13px", fontWeight: "600", color: "#d4d4d4" }}>Home / Business Address & Eircode</label>
+          <input required value={homeAddress} onChange={(e) => setHomeAddress(e.target.value)} placeholder="Street, Town, County, Eircode" style={inputStyle} />
+
+          <label style={{ fontSize: "13px", fontWeight: "600", color: "#f97316" }}>1. Profile Picture</label>
+          <input required type="file" accept="image/*" onChange={(e) => setAvatarFile(e.target.files[0])} style={inputStyle} />
+
+          <label style={{ fontSize: "13px", fontWeight: "600", color: "#f97316" }}>2. Photo ID / Driving Licence</label>
+          <input required type="file" accept="image/*" onChange={(e) => setIdFile(e.target.files[0])} style={inputStyle} />
 
           <button
             disabled={submittingProfile}
             type="submit"
             style={{ width: "100%", padding: "14px", backgroundColor: "#f97316", color: "#000", border: "none", borderRadius: "8px", fontWeight: "800" }}
           >
-            {submittingProfile ? "Submitting..." : "Request Admin Approval"}
+            {submittingProfile ? "Uploading Documents..." : "Request Admin Approval"}
           </button>
         </form>
       </div>
     );
   }
 
-  // 3. Waiting for Admin Approval
   if (profile.approval_status !== "approved") {
     return (
       <div style={{ ...cardStyle, textAlign: "center" }}>
@@ -206,7 +218,7 @@ export default function CustomerBooking() {
           Account Status: <span style={{ color: "#f97316", textTransform: "uppercase" }}>{profile.approval_status}</span>
         </h2>
         <p style={{ color: "#a3a3a3", fontSize: "14px" }}>
-          Your customer registration has been sent to Admin for verification. You can place same-day delivery orders as soon as you are approved.
+          Your details, address, and ID document have been sent to Admin for verification.
         </p>
         <button
           onClick={loadUserAndProfile}
@@ -218,7 +230,6 @@ export default function CustomerBooking() {
     );
   }
 
-  // 4. Approved Customer Booking Screen
   if (bookedOrder) {
     return (
       <div style={cardStyle}>
