@@ -9,6 +9,7 @@ export default function DriverApp() {
   const [loading, setLoading] = useState(true);
 
   const [fullName, setFullName] = useState("");
+  const [homeAddress, setHomeAddress] = useState("");
   const [vehicleType, setVehicleType] = useState("Small Van (Caddy/Berlingo)");
   const [accountHolder, setAccountHolder] = useState("");
   const [iban, setIban] = useState("");
@@ -78,6 +79,7 @@ export default function DriverApp() {
           id: user.id,
           email_or_phone: user.email || user.phone,
           full_name: fullName,
+          home_address: homeAddress,
           role: "driver",
           avatar_url: avatarUrl,
           licence_url: licenceUrl,
@@ -150,12 +152,15 @@ export default function DriverApp() {
           Driver <span style={{ color: "#f97316" }}>Registration</span>
         </h1>
         <p style={{ color: "#a3a3a3", fontSize: "14px", marginBottom: "16px" }}>
-          Complete your profile, driving licence, and bank payout details for Admin approval.
+          Complete your profile, home address, driving licence, and bank payout details for Admin approval.
         </p>
 
         <form onSubmit={handleSubmitApplication} style={cardStyle}>
           <label style={{ fontSize: "13px", fontWeight: "600", color: "#d4d4d4" }}>Full Legal Name</label>
           <input required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="e.g. Sean O'Connor" style={inputStyle} />
+
+          <label style={{ fontSize: "13px", fontWeight: "600", color: "#d4d4d4" }}>Home Address & Eircode</label>
+          <input required value={homeAddress} onChange={(e) => setHomeAddress(e.target.value)} placeholder="Street, Town, County, Eircode" style={inputStyle} />
 
           <label style={{ fontSize: "13px", fontWeight: "600", color: "#d4d4d4" }}>Vehicle Type</label>
           <select value={vehicleType} onChange={(e) => setVehicleType(e.target.value)} style={inputStyle}>
@@ -171,10 +176,10 @@ export default function DriverApp() {
           <label style={{ fontSize: "13px", fontWeight: "600", color: "#f97316" }}>2. Driving Licence Photo (Front)</label>
           <input required type="file" accept="image/*" onChange={(e) => setLicenceFile(e.target.files[0])} style={inputStyle} />
 
-          <label style={{ fontSize: "13px", fontWeight: "600", color: "#d4d4d4" }}>Bank Account Holder Name</label>
-          <input required value={accountHolder} onChange={(e) => setAccountHolder(e.target.value)} placeholder="Name on bank account" style={inputStyle} />
+          <label style={{ fontSize: "13px", fontWeight: "600", color: "#f97316" }}>3. Bank Account Holder Name (To Get Paid)</label>
+          <input required value={accountHolder} onChange={(e) => setAccountHolder(e.target.value)} placeholder="Full name on bank account" style={inputStyle} />
 
-          <label style={{ fontSize: "13px", fontWeight: "600", color: "#d4d4d4" }}>IBAN (For Driver Payouts)</label>
+          <label style={{ fontSize: "13px", fontWeight: "600", color: "#f97316" }}>4. Bank Account IBAN (To Get Paid)</label>
           <input required value={iban} onChange={(e) => setIban(e.target.value)} placeholder="IE29 AIBK 9311 5212 3456 78" style={inputStyle} />
 
           <button
@@ -210,7 +215,7 @@ export default function DriverApp() {
           Application Status: <span style={{ color: "#f97316", textTransform: "uppercase" }}>{profile.approval_status}</span>
         </h2>
         <p style={{ color: "#a3a3a3", fontSize: "14px" }}>
-          Your details, driving licence, and payout IBAN have been sent to the Admin. Once approved, your live job board will unlock here.
+          Your details, home address, driving licence, and payout IBAN have been sent to the Admin. Once approved, your live job board will unlock here.
         </p>
         <button
           onClick={initDriver}
