@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
+import "leaflet/dist/leaflet.css";
 
-// City fallback coordinates across Ireland before driver GPS pings arrive
 const CITY_COORDS = {
   Dundalk: [54.0038, -6.4018],
   Dublin: [53.3498, -6.2603],
@@ -16,84 +16,68 @@ export default function LiveDeliveryMap({ driverLat, driverLng, pickupCity, drop
   const mapInstanceRef = useRef(null);
   const carMarkerRef = useRef(null);
 
-  const fallbackCoords = CITY_COORDS[pickupCity] || [53.8, -6.5];
+  const fallbackCoords = CITY_COORDS[pickupCity] || [54.0038, -6.4018];
   const lat = driverLat || fallbackCoords[0];
   const lng = driverLng || fallbackCoords[1];
 
   useEffect(() => {
-    // Load Leaflet CSS & JS dynamically so no extra npm build setup is needed
-    if (!document.getElementById("leaflet-css")) {
-      const link = document.createElement("link");
-      link.id = "leaflet-css";
-      link.rel = "stylesheet";
-      link.href = "https://unpkg.com";
-      document.head.appendChild(link);
-    }
+    let isMounted = true;
 
-    const initMap = () => {
-      const L = window.L;
-      if (!L || !mapContainerRef.current) return;
+    async function setupMap() {
+      const L = (await import("leaflet")).default;
+      if (!isMounted || !mapContainerRef.current) return;
 
-      // Custom Yellow & Red SVG Car Icon
       const yellowRedCarIcon = L.divIcon({
         className: "custom-car-marker",
         html: `
-          <div style="width:38px;height:38px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 2px 5px rgba(0,0,0,0.8));">
-            <svg width="34" height="34" viewBox="0 0 64 64" fill="none" xmlns="http://w3.org">
-              <!-- Red Car Body -->
-              <rect x="8" y="26" width="48" height="18" rx="6" fill="#dc2626" stroke="#facc15" stroke-width="3"/>
-              <!-- Yellow Cabin Roof -->
-              <path d="M18 26L24 14H40L46 26H18Z" fill="#facc15" stroke="#dc2626" stroke-width="2.5"/>
-              <!-- Dark Windows -->
-              <path d="M25 17H39L43 25H21L25 17Z" fill="#171717"/>
-              <!-- Headlights -->
-              <circle cx="12" cy="34" r="2.5" fill="#fef08a"/>
-              <circle cx="52" cy="34" r="2.5" fill="#fef08a"/>
-              <!-- Wheels -->
-              <circle cx="19" cy="45" r="6" fill="#0a0a0a" stroke="#facc15" stroke-width="2.5"/>
-              <circle cx="45" cy="45" r="6" fill="#0a0a0a" stroke="#facc15" stroke-width="2.5"/>
+          <div style="width:42px;height:42px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.7));">
+            <svg width="38" height="38" viewBox="0 0 64 64" fill="none" xmlns="http://w3.org">
+              <rect x="6" y="26" width="52" height="19" rx="6" fill="#dc2626" stroke="#facc15" stroke-width="3.5"/>
+              <path d="M17 26L23 13H41L47 26H17Z" fill="#facc15" stroke="#dc2626" stroke-width="2.5"/>
+              <path d="M24 16H40L44 25H20L24 16Z" fill="#171717"/>
+              <circle cx="11" cy="35" r="3" fill="#fef08a"/>
+              <circle cx="53" cy="35" r="3" fill="#fef08a"/>
+              <circle cx="18" cy="46" r="6.5" fill="#0a0a0a" stroke="#facc15" stroke-width="3"/>
+              <circle cx="46" cy="46" r="6.5" fill="#0a0a0a" stroke="#facc15" stroke-width="3"/>
             </svg>
           </div>
         `,
-        iconSize: [38, 38],
-        iconAnchor: [19, 19],
+        iconSize: [42, 42],
+        iconAnchor: [21, 21],
       });
 
       if (!mapInstanceRef.current) {
-        const map = L.map(mapContainerRef.current).setView([lat, lng], 12);
+        const map = L.map(mapContainerRef.current).setView([lat, lng], 14);
 
-        // Sleek dark map tiles matching Black & Orange UI
-        L.tileLayer("https://{s}about:sanitized{z}/{x}/{y}{r}.png", {
+        L.tileLayer("https://openstreetmap.org{z}/{x}/{y}.png", {
           attribution: "&copy; OpenStreetMap",
           maxZoom: 19,
         }).addTo(map);
 
-        // Pickup & Dropoff pins
         const pCoord = CITY_COORDS[pickupCity];
         const dCoord = CITY_COORDS[dropoffCity];
-        if (pCoord) L.circleMarker(pCoord, { radius: 6, color: "#f97316", fillOpacity: 1 }).addTo(map).bindPopup(`Pickup: ${pickupCity}`);
-        if (dCoord) L.circleMarker(dCoord, { radius: 6, color: "#22c55e", fillOpacity: 1 }).addTo(map).bindPopup(`Dropoff: ${dropoffCity}`);
+        if (pCoord) L.circleMarker(pCoord, { radius: 7, color: "#f97316", fillOpacity: 1 }).addTo(map).bindPopup(`Pickup: ${pickupCity}`);
+        if (dCoord) L.circleMarker(dCoord, { radius: 7, color: "#16a34a", fillOpacity: 1 }).addTo(map).bindPopup(`Dropoff: ${dropoffCity}`);
 
         const marker = L.marker([lat, lng], { icon: yellowRedCarIcon }).addTo(map);
         marker.bindPopup(`<b>Courier Vehicle</b><br/>Status: ${status.toUpperCase()}`);
 
         mapInstanceRef.current = map;
         carMarkerRef.current = marker;
+
+        setTimeout(() => {
+          map.invalidateSize();
+        }, 250);
       } else {
-        // Smoothly move car marker as new GPS coordinates arrive
         carMarkerRef.current.setLatLng([lat, lng]);
         mapInstanceRef.current.panTo([lat, lng]);
       }
-    };
-
-    if (window.L) {
-      initMap();
-    } else {
-      const script = document.createElement("script");
-      script.src = "https://unpkg.com";
-      script.onload = initMap;
-      document.body.appendChild(script);
     }
+
+    setupMap();
+    return () => {
+      isMounted = false;
+    };
   }, [lat, lng, pickupCity, dropoffCity, status]);
 
   return (
@@ -112,7 +96,7 @@ export default function LiveDeliveryMap({ driverLat, driverLng, pickupCity, drop
         }}
       >
         <span style={{ color: "#facc15", fontWeight: "700" }}>🚗 Live GPS Tracking</span>
-        <span style={{ color: driverLat ? "#22c55e" : "#a3a3a3" }}>
+        <span style={{ color: driverLat ? "#22c55e" : "#a3a3a3", fontWeight: "600" }}>
           {driverLat ? "● Live Signal Active" : "Waiting for driver GPS..."}
         </span>
       </div>
@@ -120,9 +104,10 @@ export default function LiveDeliveryMap({ driverLat, driverLng, pickupCity, drop
         ref={mapContainerRef}
         style={{
           width: "100%",
-          height: "230px",
+          height: "240px",
           borderRadius: "0 0 8px 8px",
           border: "1px solid #262626",
+          backgroundColor: "#1f2937",
           zIndex: 1,
         }}
       />
