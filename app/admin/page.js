@@ -87,21 +87,25 @@ export default function AdminApp() {
                 </div>
               </div>
 
-              {u.role === "driver" && (
-                <>
-                  <div style={{ fontSize: "12px", color: "#d4d4d4", backgroundColor: "#141414", padding: "10px", borderRadius: "8px", marginBottom: "10px" }}>
-                    <div><strong>Bank Holder:</strong> {u.account_holder}</div>
+              <div style={{ fontSize: "12px", color: "#d4d4d4", backgroundColor: "#141414", padding: "10px", borderRadius: "8px", marginBottom: "10px" }}>
+                <div><strong>Home Address:</strong> {u.home_address || "Not provided"}</div>
+                {u.role === "driver" && (
+                  <>
+                    <div style={{ marginTop: "4px" }}><strong>Bank Account Holder:</strong> {u.account_holder}</div>
                     <div><strong>Payout IBAN:</strong> <span style={{ color: "#f97316" }}>{u.iban}</span></div>
+                  </>
+                )}
+              </div>
+
+              {u.licence_url && (
+                <div style={{ marginBottom: "12px" }}>
+                  <div style={{ fontSize: "11px", color: "#a3a3a3", marginBottom: "4px" }}>
+                    {u.role === "driver" ? "DRIVING LICENCE DOCUMENT:" : "CUSTOMER ID / LICENCE:"}
                   </div>
-                  {u.licence_url && (
-                    <div style={{ marginBottom: "12px" }}>
-                      <div style={{ fontSize: "11px", color: "#a3a3a3", marginBottom: "4px" }}>DRIVING LICENCE:</div>
-                      <a href={u.licence_url} target="_blank" rel="noreferrer">
-                        <img src={u.licence_url} alt="Licence" style={{ width: "100%", maxHeight: "150px", objectFit: "cover", borderRadius: "8px" }} />
-                      </a>
-                    </div>
-                  )}
-                </>
+                  <a href={u.licence_url} target="_blank" rel="noreferrer">
+                    <img src={u.licence_url} alt="Document" style={{ width: "100%", maxHeight: "150px", objectFit: "cover", borderRadius: "8px" }} />
+                  </a>
+                </div>
               )}
 
               <div style={{ display: "flex", gap: "8px" }}>
