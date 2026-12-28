@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
+import LiveDeliveryMap from "../../components/LiveDeliveryMap";
 
 export default function DriverApp() {
   const [user, setUser] = useState(null);
@@ -53,6 +54,30 @@ export default function DriverApp() {
     initDriver();
   }, []);
 
+  // Automatically stream Driver's live phone GPS for active deliveries
+  useEffect(() => {
+    if (!profile || profile.approval_status !== "approved") return;
+    const activeJob = orders.find(
+      (o) => o.driver_name === profile.full_name && (o.status === "accepted" || o.status === "in_transit")
+    );
+    if (!activeJob || !navigator.geolocation) return;
+
+    const watchId = navigator.geolocation.watchPosition(
+      async (pos) => {
+        const { latitude, longitude } = pos.coords;
+        await supabase
+          .from("orders")
+          .update({ driver_lat: latitude, driver_lng: longitude })
+          .eq("id", activeJob.id);
+        fetchOrders();
+      },
+      (err) => console.log("GPS permission needed:", err.message),
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+    );
+
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [orders, profile]);
+
   async function uploadFile(file, folder) {
     const ext = file.name.split(".").pop();
     const path = `${folder}/${user.id}-${Date.now()}.${ext}`;
@@ -100,8 +125,30 @@ export default function DriverApp() {
   }
 
   async function updateOrderStatus(id, newStatus) {
-    await supabase.from("orders").update({ status: newStatus, driver_name: profile.full_name }).eq("id", id);
-    fetchOrders();
+    // Capture immediate GPS position when accepting/updating job
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          await supabase
+            .from("orders")
+            .update({
+              status: newStatus,
+              driver_name: profile.full_name,
+              driver_lat: pos.coords.latitude,
+              driver_lng: pos.coords.longitude,
+            })
+            .eq("id", id);
+          fetchOrders();
+        },
+        async () => {
+          await supabase.from("orders").update({ status: newStatus, driver_name: profile.full_name }).eq("id", id);
+          fetchOrders();
+        }
+      );
+    } else {
+      await supabase.from("orders").update({ status: newStatus, driver_name: profile.full_name }).eq("id", id);
+      fetchOrders();
+    }
   }
 
   const cardStyle = { backgroundColor: "#141414", borderRadius: "12px", padding: "20px", border: "1px solid #262626" };
@@ -126,19 +173,7 @@ export default function DriverApp() {
         <p style={{ color: "#a3a3a3", fontSize: "14px" }}>
           Sign in with your email or phone verification code to apply as a driver or view jobs.
         </p>
-        <a
-          href="/login"
-          style={{
-            display: "inline-block",
-            marginTop: "10px",
-            padding: "12px 24px",
-            backgroundColor: "#f97316",
-            color: "#000000",
-            borderRadius: "8px",
-            fontWeight: "800",
-            textDecoration: "none",
-          }}
-        >
+        <a href="/login" style={{ display: "inline-block", marginTop: "10px", padding: "12px 24px", backgroundColor: "#f97316", color: "#000", borderRadius: "8px", fontWeight: "800", textDecoration: "none" }}>
           Sign In / Sign Up
         </a>
       </div>
@@ -182,20 +217,7 @@ export default function DriverApp() {
           <label style={{ fontSize: "13px", fontWeight: "600", color: "#f97316" }}>4. Bank Account IBAN (To Get Paid)</label>
           <input required value={iban} onChange={(e) => setIban(e.target.value)} placeholder="IE29 AIBK 9311 5212 3456 78" style={inputStyle} />
 
-          <button
-            disabled={submitting}
-            type="submit"
-            style={{
-              width: "100%",
-              padding: "14px",
-              backgroundColor: "#f97316",
-              color: "#000000",
-              border: "none",
-              borderRadius: "8px",
-              fontSize: "15px",
-              fontWeight: "800",
-            }}
-          >
+          <button disabled={submitting} type="submit" style={{ width: "100%", padding: "14px", backgroundColor: "#f97316", color: "#000", border: "none", borderRadius: "8px", fontSize: "15px", fontWeight: "800" }}>
             {submitting ? "Uploading Documents..." : "Submit Application to Admin"}
           </button>
         </form>
@@ -206,29 +228,14 @@ export default function DriverApp() {
   if (profile.approval_status !== "approved") {
     return (
       <div style={{ ...cardStyle, textAlign: "center" }}>
-        <img
-          src={profile.avatar_url}
-          alt="Driver"
-          style={{ width: "76px", height: "76px", borderRadius: "50%", objectFit: "cover", border: "2px solid #f97316", marginBottom: "12px" }}
-        />
+        <img src={profile.avatar_url} alt="Driver" style={{ width: "76px", height: "76px", borderRadius: "50%", objectFit: "cover", border: "2px solid #f97316", marginBottom: "12px" }} />
         <h2 style={{ margin: "0 0 8px 0", color: "#ffffff" }}>
           Application Status: <span style={{ color: "#f97316", textTransform: "uppercase" }}>{profile.approval_status}</span>
         </h2>
         <p style={{ color: "#a3a3a3", fontSize: "14px" }}>
-          Your details, home address, driving licence, and payout IBAN have been sent to the Admin. Once approved, your live job board will unlock here.
+          Your details, driving licence, and payout IBAN have been sent to Admin. Once approved, your live map & job board will unlock here.
         </p>
-        <button
-          onClick={initDriver}
-          style={{
-            marginTop: "14px",
-            padding: "10px 18px",
-            backgroundColor: "#262626",
-            color: "#ffffff",
-            border: "1px solid #f97316",
-            borderRadius: "8px",
-            fontWeight: "700",
-          }}
-        >
+        <button onClick={initDriver} style={{ marginTop: "14px", padding: "10px 18px", backgroundColor: "#262626", color: "#fff", border: "1px solid #f97316", borderRadius: "8px", fontWeight: "700" }}>
           Check Approval Status
         </button>
       </div>
@@ -249,17 +256,27 @@ export default function DriverApp() {
         <p style={{ textAlign: "center", color: "#737373", padding: "30px" }}>No active orders right now.</p>
       ) : (
         orders.map((o) => (
-          <div key={o.id} style={{ ...cardStyle, marginBottom: "14px" }}>
+          <div key={o.id} style={{ ...cardStyle, marginBottom: "16px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
               <span style={{ fontWeight: "700", color: "#ffffff" }}>{o.pickup_city} → {o.dropoff_city}</span>
               <span style={{ color: "#f97316", fontWeight: "800" }}>Earn €{(o.price_eur * 0.8).toFixed(2)}</span>
             </div>
             <p style={{ fontSize: "13px", color: "#d4d4d4", margin: "4px 0" }}><strong>Customer:</strong> {o.customer_name} ({o.customer_phone})</p>
             <p style={{ fontSize: "13px", color: "#d4d4d4", margin: "4px 0" }}><strong>Details:</strong> {o.package_details}</p>
-            <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
+
+            {/* LIVE MAP ON DRIVER APP WITH YELLOW & RED CAR */}
+            <LiveDeliveryMap
+              driverLat={o.driver_lat}
+              driverLng={o.driver_lng}
+              pickupCity={o.pickup_city}
+              dropoffCity={o.dropoff_city}
+              status={o.status}
+            />
+
+            <div style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
               {o.status === "pending" && (
                 <button onClick={() => updateOrderStatus(o.id, "accepted")} style={{ flex: 1, padding: "11px", backgroundColor: "#f97316", color: "#000", border: "none", borderRadius: "8px", fontWeight: "800" }}>
-                  Accept Job
+                  Accept Job & Share GPS
                 </button>
               )}
               {o.status === "accepted" && (
@@ -279,3 +296,4 @@ export default function DriverApp() {
     </div>
   );
 }
+
